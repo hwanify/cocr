@@ -37,7 +37,14 @@ h2 button{min-height:36px;font-size:14px}
 #pick[hidden]{display:none}
 #pick h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between}
 #pick h3 span{color:var(--acc)}
-#pickCv{display:block;width:100%;border-radius:10px;background:#000;touch-action:manipulation;cursor:pointer}
+#words{display:flex;flex-direction:column;gap:8px;max-height:45vh;overflow:auto;padding:2px}
+.wl{display:flex;flex-wrap:wrap;gap:6px}
+.w{font:inherit;font-size:17px;min-height:40px;padding:0 12px;border-radius:10px;background:#262a33;color:var(--ink);border:2px solid transparent}
+.w.low{color:var(--warn)}
+.w.on{background:var(--acc);color:#04241a;border-color:var(--acc)}
+#dragBox{margin-top:10px;color:var(--sub);font-size:14px}
+#dragBox summary{cursor:pointer;padding:6px 0}
+#pickText{width:100%;font:inherit;font-size:17px;background:#22262e;color:var(--ink);border:0;border-radius:10px;padding:10px;margin-top:6px}
 #pickList{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 #pickList li{display:flex;align-items:center;gap:8px;background:#22262e;border-radius:10px;padding:4px 8px;border:2px solid transparent}
 #pickList li.on{border-color:var(--acc)}
@@ -60,7 +67,7 @@ h2 button{min-height:36px;font-size:14px}
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식 <small id="ver">v5 · 12/03 20:55 업데이트</small></h1>
+  <h1>📷 카메라 글자 인식 <small id="ver">v6 · 12/03 21:00 업데이트</small></h1>
   <div class="upd" id="upd" hidden>새 버전이 있어요 <button id="reload">새로고침</button></div>
 
   <div class="cam">
@@ -74,16 +81,19 @@ h2 button{min-height:36px;font-size:14px}
   <div class="row">
     <button class="big" id="add" disabled>⬇ 정밀 인식 후 고르기</button>
   </div>
-  <p class="tip">카메라 화면의 초록 상자를 누르면 그 글자만 바로 쌓여요. 버튼을 누르면 장면을 멈춰 고해상도로 읽고, 원하는 부분만 골라 쌓을 수 있어요.</p>
+  <p class="tip">버튼을 누르면 고해상도로 읽은 글자가 나와요. 단어를 눌러 원하는 부분만 골라 쌓으세요. (카메라 화면의 초록 상자를 눌러도 그 줄이 바로 쌓여요)</p>
 
   <section id="pick" hidden>
-    <h3>쌓을 부분을 누르세요 <span id="pickCount">0개 선택</span></h3>
-    <canvas id="pickCv"></canvas>
-    <ul id="pickList"></ul>
+    <h3>쌓을 글자를 고르세요 <span id="pickCount">0단어</span></h3>
+    <div id="words"></div>
+    <details id="dragBox"><summary>손가락으로 끌어서 고르기</summary>
+      <textarea id="pickText" rows="5" spellcheck="false"></textarea>
+      <p class="tip">글자를 길게 눌러 원하는 만큼 선택한 뒤 아래 버튼을 누르세요. 여기서 고쳐도 돼요.</p>
+    </details>
     <div class="row">
-      <button class="ghost" id="pickAll">전체 선택</button>
+      <button class="ghost" id="pickAll">전체</button>
       <button class="ghost" id="pickCancel">닫기</button>
-      <button class="big" id="pickAdd" disabled>선택한 것 쌓기</button>
+      <button class="big" id="pickAdd" disabled>고른 글자 쌓기</button>
     </div>
   </section>
   <div class="row">
@@ -102,7 +112,7 @@ h2 button{min-height:36px;font-size:14px}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v5';
+const VERSION = 'v6';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
@@ -461,80 +471,58 @@ async function precise(getSource) {
   addBtn.textContent = old; addBtn.disabled = !(ready && video.videoWidth);
 }
 
-const pickCv = $('pickCv'), pctx = pickCv.getContext('2d'), pickList = $('pickList');
-let pick = { src: null, items: [], sel: [], k: 1 };
+let pick = { lines: [], on: new Set() };
+const words = $('words'), pickText = $('pickText');
 
 function openPick(src, items) {
-  pick = { src, items, sel: [], k: 1 };
-  $('pick').hidden = false;
-  pickList.innerHTML = '';
-  if (!items.length) { const li = document.createElement('li'); li.textContent = '글자를 찾지 못했어요'; pickList.append(li); }
-  items.forEach((it, i) => {
-    const li = document.createElement('li'); if (it.conf < LOW_CONF) li.classList.add('low');
-    const no = document.createElement('span'); no.className = 'no'; no.textContent = '+';
-    no.onclick = () => toggle(i);
-    const inp = document.createElement('input'); inp.value = it.text; inp.oninput = () => it.text = inp.value;
-    li.append(no, inp); pickList.append(li);
+  const lines = toLines(items);
+  pick = { lines: lines.map(l => ({ conf: l.conf, words: l.text.split(/\s+/).filter(Boolean) })), on: new Set() };
+  words.innerHTML = '';
+  if (!lines.length) words.textContent = '글자를 찾지 못했어요';
+  pick.lines.forEach((l, li) => {
+    const row = document.createElement('div'); row.className = 'wl';
+    l.words.forEach((w, wi) => {
+      const b = document.createElement('button'); b.className = 'w' + (l.conf < LOW_CONF ? ' low' : '');
+      b.textContent = w; b.dataset.k = li + ':' + wi;
+      b.onclick = () => { const k = b.dataset.k; pick.on.has(k) ? pick.on.delete(k) : pick.on.add(k); refreshPick(); };
+      row.append(b);
+    });
+    words.append(row);
   });
-  refreshPick(); $('pick').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  pickText.value = pick.lines.map(l => l.words.join(' ')).join('\n');
+  $('pick').hidden = false; refreshPick();
+  $('pick').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function toggle(i) {
-  const j = pick.sel.indexOf(i);
-  if (j >= 0) pick.sel.splice(j, 1); else pick.sel.push(i);
-  refreshPick();
-}
 function refreshPick() {
-  [...pickList.children].forEach((li, n) => {
-    const at = pick.sel.indexOf(n); li.classList.toggle('on', at >= 0);
-    const no = li.querySelector('.no'); if (no) no.textContent = at >= 0 ? at + 1 : '+';
-  });
-  $('pickCount').textContent = `${pick.sel.length}개 선택`;
-  $('pickAdd').disabled = !pick.sel.length;
-  drawPick();
+  for (const b of words.querySelectorAll('.w')) b.classList.toggle('on', pick.on.has(b.dataset.k));
+  $('pickCount').textContent = `${pick.on.size}단어`;
+  $('pickAdd').disabled = !pick.on.size && pickText.selectionStart === pickText.selectionEnd;
+}
+for (const ev of ['select', 'selectionchange', 'keyup', 'mouseup', 'touchend']) pickText.addEventListener(ev, refreshPick);
+document.addEventListener('selectionchange', refreshPick);
+
+function pickedText() {
+  const a = pickText.selectionStart, b = pickText.selectionEnd;
+  if ($('dragBox').open && b > a) return pickText.value.slice(a, b).trim();
+  return pick.lines.map((l, li) => l.words.filter((_, wi) => pick.on.has(li + ':' + wi)).join(' '))
+    .filter(Boolean).join('\n');
 }
 
-function drawPick() {
-  const { src, items, sel } = pick; if (!src) return;
-  const dpr = devicePixelRatio || 1, cssW = pickCv.clientWidth || 360;
-  const k = Math.min(cssW / src.width, (innerHeight * 0.6) / src.height);
-  pick.k = k;
-  pickCv.style.height = Math.round(src.height * k) + 'px';
-  pickCv.width = Math.round(src.width * k * dpr); pickCv.height = Math.round(src.height * k * dpr);
-  pctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
-  pctx.drawImage(src, 0, 0);
-  pctx.lineWidth = 3 / k;
-  items.forEach((b, i) => {
-    const at = sel.indexOf(i);
-    pctx.beginPath(); b.pts.forEach((p, n) => n ? pctx.lineTo(p[0], p[1]) : pctx.moveTo(p[0], p[1])); pctx.closePath();
-    pctx.fillStyle = at >= 0 ? 'rgba(46,230,166,.35)' : 'rgba(255,255,255,.08)'; pctx.fill();
-    pctx.strokeStyle = at >= 0 ? '#2ee6a6' : 'rgba(255,184,77,.9)'; pctx.stroke();
-    if (at >= 0) {
-      const r = 11 / k, [x, y] = b.pts[0];
-      pctx.beginPath(); pctx.arc(x, y, r, 0, 7); pctx.fillStyle = '#2ee6a6'; pctx.fill();
-      pctx.fillStyle = '#04241a'; pctx.font = `700 ${13 / k}px system-ui`; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
-      pctx.fillText(at + 1, x, y); pctx.textAlign = 'start'; pctx.textBaseline = 'alphabetic';
-    }
-  });
-}
-
-pickCv.onclick = e => {
-  const r = pickCv.getBoundingClientRect(), x = (e.clientX - r.left) / pick.k, y = (e.clientY - r.top) / pick.k;
-  const hits = pick.items.map((b, i) => [b, i]).filter(([b]) => hit(b, x, y, 8 / pick.k));
-  if (hits.length) toggle(hits.sort((a, b) => a[0].hh - b[0].hh)[0][1]);
-};
 $('pickAll').onclick = () => {
-  const all = pick.sel.length === pick.items.length;
-  pick.sel = all ? [] : pick.items.map((_, i) => i);
+  const all = [];
+  pick.lines.forEach((l, li) => l.words.forEach((_, wi) => all.push(li + ':' + wi)));
+  pick.on = pick.on.size === all.length ? new Set() : new Set(all);
   refreshPick();
 };
-$('pickCancel').onclick = () => { $('pick').hidden = true; pick.src = null; };
+$('pickCancel').onclick = () => { $('pick').hidden = true; };
 $('pickAdd').onclick = () => {
-  for (const i of pick.sel) { const it = pick.items[i]; if (it.text.trim()) addItem(it.text.trim(), it.conf, '정밀'); }
-  toast(`${pick.sel.length}개를 쌓았어요`);
-  $('pick').hidden = true; pick.src = null;
+  const text = pickedText(); if (!text) return;
+  const conf = Math.min(1, ...pick.lines.filter((l, li) => l.words.some((_, wi) => pick.on.has(li + ':' + wi))).map(l => l.conf));
+  addItem(text, conf, '정밀');
+  toast('쌓음: ' + text.replace(/\n/g, ' '));
+  pick.on.clear(); pickText.setSelectionRange(0, 0); refreshPick();   // 창은 열어 둬서 계속 고를 수 있게
 };
-addEventListener('resize', drawPick);
 
 // ---------- 카메라 화면의 상자를 눌러 바로 쌓기 ----------
 $('overlay').parentElement.addEventListener('click', e => {
