@@ -47,6 +47,8 @@ h2 button{min-height:36px;font-size:14px}
 .w{font:inherit;font-size:17px;min-height:40px;padding:0 12px;border-radius:10px;background:#262a33;color:var(--ink);border:2px solid transparent}
 .w.low{color:var(--warn)}
 .w.on{background:var(--acc);color:#04241a;border-color:var(--acc)}
+#pickText{width:100%;min-height:180px;max-height:50vh;font:inherit;font-size:17px;line-height:1.6;background:#22262e;color:var(--ink);border:0;border-radius:10px;padding:12px;resize:vertical;outline:none}
+#pickText::selection{background:var(--acc);color:#04241a}
 #dragBox{margin-top:10px;color:var(--sub);font-size:14px}
 #dragBox summary{cursor:pointer;padding:6px 0}
 #pickText{width:100%;font:inherit;font-size:17px;background:#22262e;color:var(--ink);border:0;border-radius:10px;padding:10px;margin-top:6px}
@@ -72,7 +74,7 @@ h2 button{min-height:36px;font-size:14px}
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식 <small id="ver">v7 · 12/03 21:05 업데이트</small></h1>
+  <h1>📷 카메라 글자 인식 <small id="ver">v8 · 12/03 21:10 업데이트</small></h1>
   <div class="upd" id="upd" hidden>새 버전이 있어요 <button id="reload">새로고침</button></div>
 
   <div class="cam">
@@ -84,21 +86,17 @@ h2 button{min-height:36px;font-size:14px}
   </div>
 
   <div class="row">
-    <button class="big" id="add" disabled>⬇ 정밀 인식 후 고르기</button>
+    <button class="big" id="add" disabled>⬇ 정밀 인식</button>
   </div>
-  <p class="tip">버튼을 누르면 고해상도로 읽은 글자가 나와요. 원하는 문장만 눌러 골라 쌓으세요. (카메라 화면의 초록 상자를 눌러도 그 줄이 바로 쌓여요)</p>
+  <p class="tip">버튼을 누르면 고해상도로 읽은 글자가 나와요. 결과 상자에서 원하는 부분만 골라 쌓으세요. (카메라 화면의 초록 상자를 눌러도 그 줄이 바로 쌓여요)</p>
 
   <section id="pick" hidden>
-    <h3>쌓을 문장을 고르세요 <span id="pickCount">0개 선택</span></h3>
-    <div id="words"></div>
-    <details id="dragBox"><summary>문장 일부만 끌어서 고르기</summary>
-      <textarea id="pickText" rows="5" spellcheck="false"></textarea>
-      <p class="tip">글자를 길게 눌러 원하는 만큼 선택한 뒤 아래 버튼을 누르세요. 여기서 고쳐도 돼요.</p>
-    </details>
+    <h3>인식 결과 <span id="pickCount">선택 없음</span></h3>
+    <textarea id="pickText" readonly spellcheck="false"></textarea>
+    <p class="tip">문장을 누르면 그 문장이 선택돼요. 손가락으로 끌어서 원하는 만큼 늘리거나 줄일 수 있어요.</p>
     <div class="row">
-      <button class="ghost" id="pickAll">전체</button>
-      <button class="ghost" id="pickCancel">닫기</button>
-      <button class="big" id="pickAdd" disabled>고른 문장 쌓기</button>
+      <button class="ghost" id="pickClear">상자 비우기</button>
+      <button class="big" id="pickAdd" disabled>선택한 부분 쌓기</button>
     </div>
   </section>
   <div class="row">
@@ -117,7 +115,7 @@ h2 button{min-height:36px;font-size:14px}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v7';
+const VERSION = 'v8';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
@@ -476,58 +474,50 @@ async function precise(getSource) {
   addBtn.textContent = old; addBtn.disabled = !(ready && video.videoWidth);
 }
 
-let pick = { sents: [], sel: [] };
-const words = $('words'), pickText = $('pickText');
+const pickText = $('pickText');
+let sel = [0, 0];
 
-// 줄을 문장으로: 줄 안에 문장부호(. ! ?)로 끝나는 문장이 여럿이면 나눔
-function toSentences(lines) {
-  const out = [];
-  for (const l of lines)
-    for (const t of l.text.split(/(?<=[.!?。？！])\s+(?=\S)/)) if (t.trim()) out.push({ text: t.trim(), conf: l.conf });
-  return out;
-}
-
+// 정밀 인식 결과를 하나의 상자에 이어 붙임
 function openPick(src, items) {
-  pick = { sents: toSentences(toLines(items)), sel: [] };
-  words.innerHTML = '';
-  if (!pick.sents.length) words.textContent = '글자를 찾지 못했어요';
-  pick.sents.forEach((st, i) => {
-    const b = document.createElement('button'); b.className = 'sn' + (st.conf < LOW_CONF ? ' low' : '');
-    const no = document.createElement('span'); no.className = 'no'; no.textContent = '+';
-    const tx = document.createElement('span'); tx.className = 'tx'; tx.textContent = st.text;
-    b.append(no, tx);
-    b.onclick = () => { const j = pick.sel.indexOf(i); j >= 0 ? pick.sel.splice(j, 1) : pick.sel.push(i); refreshPick(); };
-    words.append(b);
-  });
-  pickText.value = pick.sents.map(s => s.text).join('\n');
-  $('pick').hidden = false; refreshPick();
+  const text = toLines(items).map(l => l.text).join('\n');
+  if (text) pickText.value = pickText.value ? pickText.value + '\n' + text : text;
+  else toast('글자를 찾지 못했어요');
+  $('pick').hidden = false; sel = [0, 0]; refreshPick();
+  pickText.scrollTop = pickText.scrollHeight;
   $('pick').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function refreshPick() {
-  [...words.querySelectorAll('.sn')].forEach((b, i) => {
-    const at = pick.sel.indexOf(i); b.classList.toggle('on', at >= 0);
-    b.querySelector('.no').textContent = at >= 0 ? at + 1 : '+';
-  });
-  $('pickCount').textContent = `${pick.sel.length}개 선택`;
-  $('pickAdd').disabled = !pick.sel.length && !($('dragBox').open && pickText.selectionEnd > pickText.selectionStart);
-}
-for (const ev of ['select', 'keyup', 'mouseup', 'touchend']) pickText.addEventListener(ev, refreshPick);
-document.addEventListener('selectionchange', refreshPick);
-$('dragBox').addEventListener('toggle', refreshPick);
-
-$('pickAll').onclick = () => {
-  pick.sel = pick.sel.length === pick.sents.length ? [] : pick.sents.map((_, i) => i);
-  refreshPick();
-};
-$('pickCancel').onclick = () => { $('pick').hidden = true; };
-$('pickAdd').onclick = () => {
+function readSel() {
   const a = pickText.selectionStart, b = pickText.selectionEnd;
-  let n = 0;
-  if ($('dragBox').open && b > a) { const t = pickText.value.slice(a, b).trim(); if (t) { addItem(t, 1, '정밀'); n++; } }
-  for (const i of pick.sel) { addItem(pick.sents[i].text, pick.sents[i].conf, '정밀'); n++; }  // 고른 순서대로 → 마지막 것이 맨 위
-  toast(`${n}개 문장을 쌓았어요`);
-  pick.sel = []; pickText.setSelectionRange(0, 0); refreshPick();
+  if (document.activeElement === pickText || b > a) sel = [a, b];
+  refreshPick();
+}
+function refreshPick() {
+  const [a, b] = sel, t = pickText.value.slice(a, b).trim();
+  $('pickCount').textContent = t ? `${t.length}자 선택` : '선택 없음';
+  $('pickAdd').disabled = !t;
+}
+for (const ev of ['select', 'keyup', 'mouseup', 'touchend']) pickText.addEventListener(ev, readSel);
+document.addEventListener('selectionchange', () => { if (document.activeElement === pickText) readSel(); });
+
+// 한 번 누르면 그 문장(줄 또는 . ! ? 까지)을 선택
+pickText.addEventListener('click', () => {
+  const v = pickText.value, c = pickText.selectionStart;
+  if (pickText.selectionEnd !== c || !v) return;
+  const isEnd = (i) => v[i] === '\n' || (/[.!?。？！]/.test(v[i]) && (i + 1 >= v.length || /\s/.test(v[i + 1])));
+  let a = c; while (a > 0 && !isEnd(a - 1)) a--;
+  while (a < v.length && /\s/.test(v[a])) a++;
+  let b = c; while (b < v.length && !isEnd(b)) b++;
+  if (b < v.length && v[b] !== '\n') b++;
+  if (b > a) { pickText.setSelectionRange(a, b); sel = [a, b]; refreshPick(); }
+});
+
+$('pickClear').onclick = () => { pickText.value = ''; sel = [0, 0]; refreshPick(); };
+$('pickAdd').onclick = () => {
+  const t = pickText.value.slice(sel[0], sel[1]).trim(); if (!t) return;
+  addItem(t, 1, '선택');
+  toast('쌓음: ' + t.replace(/\n/g, ' '));
+  pickText.setSelectionRange(sel[1], sel[1]); sel = [0, 0]; refreshPick();
 };
 
 // ---------- 카메라 화면의 상자를 눌러 바로 쌓기 ----------
