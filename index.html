@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카메라 글자 인식</title>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--ink:#eef0f4;--sub:#9aa1ad;--acc:#2ee6a6;--warn:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}
+.cam{position:relative;width:100%;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.live{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;background:linear-gradient(transparent,rgba(0,0,0,.8));font-size:15px;min-height:44px;white-space:pre-wrap;max-height:40%;overflow:auto}
+.badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:99px;font-size:13px}
+.row{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+button,select{font:inherit;min-height:48px;border-radius:12px;border:0;padding:0 16px;cursor:pointer}
+.big{flex:1;background:var(--acc);color:#04241a;font-weight:700;font-size:18px}
+.big:disabled{opacity:.4}
+.ghost{background:var(--card);color:var(--ink)}
+select{background:var(--card);color:var(--ink)}
+h2{font-size:16px;margin:20px 0 8px;display:flex;justify-content:space-between;align-items:center}
+#stack{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#stack li{background:var(--card);border-radius:12px;padding:12px 14px;border-left:4px solid var(--acc);animation:drop .25s ease-out}
+#stack li .t{white-space:pre-wrap;word-break:break-all}
+#stack li .m{display:flex;justify-content:space-between;color:var(--sub);font-size:13px;margin-top:6px}
+#stack li .m button{min-height:32px;padding:0 10px;font-size:13px;background:#262a33;color:var(--ink)}
+.empty{color:var(--sub);text-align:center;padding:20px}
+@keyframes drop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+</style>
+</head>
+<body>
+<main>
+  <h1>📷 카메라 글자 인식</h1>
+
+  <div class="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div class="badge" id="status">준비 중…</div>
+    <div class="live" id="live"></div>
+  </div>
+
+  <div class="row">
+    <select id="lang">
+      <option value="kor+eng">한국어+영어</option>
+      <option value="eng">영어</option>
+      <option value="kor">한국어</option>
+    </select>
+    <button class="ghost" id="flip">카메라 전환</button>
+  </div>
+  <div class="row">
+    <button class="big" id="add" disabled>⬇ 지금 글자 추가</button>
+  </div>
+
+  <h2>인식된 글자 <span><button class="ghost" id="copyAll" style="min-height:36px">전체 복사</button> <button class="ghost" id="clear" style="min-height:36px">비우기</button></span></h2>
+  <ul id="stack"></ul>
+  <p class="empty" id="empty">버튼을 누르면 여기에 글자가 쌓입니다</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+{
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const octx = overlay.getContext('2d');
+const live = document.getElementById('live');
+const statusEl = document.getElementById('status');
+const addBtn = document.getElementById('add');
+const stack = document.getElementById('stack');
+const empty = document.getElementById('empty');
+const langSel = document.getElementById('lang');
+
+const work = document.createElement('canvas');
+const wctx = work.getContext('2d', { willReadFrequently: true });
+
+let worker = null, stream = null, facing = 'environment';
+let lastText = '', lastWords = [], busy = false, running = false;
+
+const setStatus = s => statusEl.textContent = s;
+
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+  } catch (e) {
+    setStatus('카메라 권한이 필요해요 (https 또는 localhost에서 열기)');
+    throw e;
+  }
+}
+
+async function initWorker() {
+  setStatus('글자 인식 엔진 로딩 중…');
+  if (worker) await worker.terminate();
+  worker = await Tesseract.createWorker(langSel.value.split('+'), 1, {
+    logger: m => { if (m.status && m.progress < 1) setStatus(`${m.status} ${Math.round(m.progress * 100)}%`); }
+  });
+  setStatus('인식 중');
+}
+
+// 화면에 보이는 영역(object-fit: cover)과 영상 좌표를 맞추기
+function coverMap() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const cw = overlay.clientWidth, ch = overlay.clientHeight;
+  const s = Math.max(cw / vw, ch / vh);
+  return { s, ox: (cw - vw * s) / 2, oy: (ch - vh * s) / 2 };
+}
+
+function drawBoxes() {
+  const dpr = window.devicePixelRatio || 1;
+  const cw = overlay.clientWidth, ch = overlay.clientHeight;
+  if (overlay.width !== cw * dpr) { overlay.width = cw * dpr; overlay.height = ch * dpr; }
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.clearRect(0, 0, cw, ch);
+  if (!video.videoWidth) return;
+  const { s, ox, oy } = coverMap();
+  const k = s / scale;
+  octx.lineWidth = 2;
+  octx.font = '600 13px system-ui, sans-serif';
+  for (const w of lastWords) {
+    const x = w.bbox.x0 * k + ox, y = w.bbox.y0 * k + oy;
+    const bw = (w.bbox.x1 - w.bbox.x0) * k, bh = (w.bbox.y1 - w.bbox.y0) * k;
+    octx.strokeStyle = '#2ee6a6';
+    octx.fillStyle = 'rgba(46,230,166,.15)';
+    octx.fillRect(x, y, bw, bh);
+    octx.strokeRect(x, y, bw, bh);
+    const label = w.text;
+    const tw = octx.measureText(label).width + 8;
+    octx.fillStyle = '#2ee6a6';
+    octx.fillRect(x, y - 18, tw, 18);
+    octx.fillStyle = '#04241a';
+    octx.fillText(label, x + 4, y - 5);
+  }
+}
+
+let scale = 1;
+async function loop() {
+  if (!running) return;
+  if (!busy && worker && video.videoWidth) {
+    busy = true;
+    // 인식 속도를 위해 최대 960px로 축소
+    scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+    work.width = Math.round(video.videoWidth * scale);
+    work.height = Math.round(video.videoHeight * scale);
+    wctx.drawImage(video, 0, 0, work.width, work.height);
+    try {
+      const { data } = await worker.recognize(work);
+      lastWords = (data.words || []).filter(w => w.confidence > 55 && w.text.trim());
+      lastText = lastWords.length ? data.text.trim() : '';
+      live.textContent = lastText || '글자를 찾는 중…';
+      addBtn.disabled = !lastText;
+      setStatus(lastWords.length ? `● ${lastWords.length}개 단어 인식` : '● 인식 중');
+    } catch (e) { console.error(e); }
+    busy = false;
+  }
+  setTimeout(loop, 300);
+}
+
+function render() { drawBoxes(); requestAnimationFrame(render); }
+
+function addItem(text) {
+  const li = document.createElement('li');
+  const t = document.createElement('div'); t.className = 't'; t.textContent = text;
+  const m = document.createElement('div'); m.className = 'm';
+  const time = document.createElement('span');
+  time.textContent = new Date().toLocaleTimeString('ko-KR');
+  const btns = document.createElement('span');
+  const copy = document.createElement('button'); copy.textContent = '복사';
+  copy.onclick = () => navigator.clipboard?.writeText(text).then(() => copy.textContent = '복사됨', () => {});
+  const del = document.createElement('button'); del.textContent = '삭제';
+  del.onclick = () => { li.remove(); updateEmpty(); };
+  btns.append(copy, ' ', del);
+  m.append(time, btns);
+  li.append(t, m);
+  stack.prepend(li);  // 최신 것이 위로 쌓임
+  updateEmpty();
+}
+const updateEmpty = () => empty.style.display = stack.children.length ? 'none' : 'block';
+
+addBtn.onclick = () => { if (lastText) addItem(lastText); };
+document.getElementById('clear').onclick = () => { stack.innerHTML = ''; updateEmpty(); };
+document.getElementById('copyAll').onclick = () => {
+  const all = [...stack.querySelectorAll('.t')].map(e => e.textContent).join('\n\n');
+  navigator.clipboard?.writeText(all).catch(() => {});
+};
+document.getElementById('flip').onclick = async () => {
+  facing = facing === 'environment' ? 'user' : 'environment';
+  await startCamera();
+};
+langSel.onchange = async () => { running = false; await initWorker(); running = true; loop(); };
+
+(async () => {
+  try {
+    await startCamera();
+    await initWorker();
+    running = true;
+    loop();
+    render();
+  } catch (e) { console.error(e); }
+})();
+}
+</script>
+</body>
+</html>
