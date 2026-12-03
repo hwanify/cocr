@@ -33,6 +33,10 @@ h2 button{min-height:36px;font-size:14px}
 #stack li .t:focus{background:#262a33}
 #stack li .m{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:13px;margin-top:6px;gap:6px}
 #stack li .m button{min-height:32px;padding:0 10px;font-size:13px;background:#262a33;color:var(--ink)}
+#ver{color:var(--acc);font-weight:600}
+.upd{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--warn);color:#2a1a00;font-weight:700;border-radius:12px;padding:8px 8px 8px 14px;margin:0 0 12px}
+.upd[hidden]{display:none}
+.upd button{min-height:40px;background:#2a1a00;color:#fff}
 .empty{color:var(--sub);text-align:center;padding:20px}
 @keyframes drop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -40,7 +44,8 @@ h2 button{min-height:36px;font-size:14px}
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식 <small>PaddleOCR v5 · 한국어/영어</small></h1>
+  <h1>📷 카메라 글자 인식 <small id="ver">v3 · 12/03 18:25 업데이트</small></h1>
+  <div class="upd" id="upd" hidden>새 버전이 있어요 <button id="reload">새로고침</button></div>
 
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
@@ -67,6 +72,7 @@ h2 button{min-height:36px;font-size:14px}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
+const VERSION = 'v3';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 
@@ -323,6 +329,16 @@ $('copyAll').onclick = () => {
 };
 $('flip').onclick = async () => { facing = facing === 'environment' ? 'user' : 'environment'; try { await startCamera(); } catch (e) {} };
 $('liveToggle').onchange = e => { liveOn = e.target.checked; if (!liveOn) live.textContent = '실시간 표시 꺼짐'; };
+
+// 새 버전 확인: version.json과 비교
+async function checkUpdate() {
+  try {
+    const v = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (v.version !== VERSION) $('upd').hidden = false;
+  } catch (e) {}
+}
+$('reload').onclick = () => location.replace(location.pathname + '?v=' + Date.now());
+checkUpdate(); setInterval(checkUpdate, 60000);
 
 (async () => {
   let camOk = true;
