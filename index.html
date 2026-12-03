@@ -5,202 +5,334 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카메라 글자 인식</title>
 <style>
-:root{--bg:#0f1115;--card:#1a1d24;--ink:#eef0f4;--sub:#9aa1ad;--acc:#2ee6a6;--warn:#ff6b6b}
+:root{--bg:#0f1115;--card:#1a1d24;--ink:#eef0f4;--sub:#9aa1ad;--acc:#2ee6a6;--warn:#ffb84d}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 main{max-width:720px;margin:0 auto;padding:16px}
-h1{font-size:20px;margin:4px 0 12px}
+h1{font-size:20px;margin:4px 0 12px;display:flex;justify-content:space-between;align-items:baseline}
+h1 small{font-size:12px;color:var(--sub);font-weight:400}
 .cam{position:relative;width:100%;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.live{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;background:linear-gradient(transparent,rgba(0,0,0,.8));font-size:15px;min-height:44px;white-space:pre-wrap;max-height:40%;overflow:auto}
-.badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:99px;font-size:13px}
+.live{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:15px;min-height:44px;white-space:pre-wrap;max-height:40%;overflow:auto}
+.badge{position:absolute;top:10px;left:10px;right:10px;width:max-content;max-width:calc(100% - 20px);background:rgba(0,0,0,.65);padding:4px 10px;border-radius:99px;font-size:13px}
+.bar{position:absolute;left:0;top:0;height:3px;background:var(--acc);width:0;transition:width .2s}
 .row{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
-button,select{font:inherit;min-height:48px;border-radius:12px;border:0;padding:0 16px;cursor:pointer}
+button,label.btn{font:inherit;min-height:48px;border-radius:12px;border:0;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .big{flex:1;background:var(--acc);color:#04241a;font-weight:700;font-size:18px}
 .big:disabled{opacity:.4}
 .ghost{background:var(--card);color:var(--ink)}
-select{background:var(--card);color:var(--ink)}
-h2{font-size:16px;margin:20px 0 8px;display:flex;justify-content:space-between;align-items:center}
+label.btn input{display:none}
+.opt{display:flex;align-items:center;gap:8px;color:var(--sub);font-size:14px}
+.opt input{width:20px;height:20px;accent-color:var(--acc)}
+h2{font-size:16px;margin:20px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h2 button{min-height:36px;font-size:14px}
 #stack{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-#stack li{background:var(--card);border-radius:12px;padding:12px 14px;border-left:4px solid var(--acc);animation:drop .25s ease-out}
-#stack li .t{white-space:pre-wrap;word-break:break-all}
-#stack li .m{display:flex;justify-content:space-between;color:var(--sub);font-size:13px;margin-top:6px}
+#stack li{background:var(--card);border-radius:12px;padding:12px 14px;border-left:4px solid var(--acc);animation:drop .25s ease-out;display:grid;grid-template-columns:64px 1fr;gap:10px}
+#stack li img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#000}
+#stack li .t{white-space:pre-wrap;word-break:break-all;outline:none;border-radius:6px;padding:2px 4px;margin:-2px -4px}
+#stack li .t:focus{background:#262a33}
+#stack li .m{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:13px;margin-top:6px;gap:6px}
 #stack li .m button{min-height:32px;padding:0 10px;font-size:13px;background:#262a33;color:var(--ink)}
 .empty{color:var(--sub);text-align:center;padding:20px}
 @keyframes drop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식</h1>
+  <h1>📷 카메라 글자 인식 <small>PaddleOCR v5 · 한국어/영어</small></h1>
 
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
+    <div class="bar" id="bar"></div>
     <div class="badge" id="status">준비 중…</div>
     <div class="live" id="live"></div>
   </div>
 
   <div class="row">
-    <select id="lang">
-      <option value="kor+eng">한국어+영어</option>
-      <option value="eng">영어</option>
-      <option value="kor">한국어</option>
-    </select>
-    <button class="ghost" id="flip">카메라 전환</button>
+    <button class="big" id="add" disabled>⬇ 정밀 인식해서 추가</button>
   </div>
   <div class="row">
-    <button class="big" id="add" disabled>⬇ 지금 글자 추가</button>
+    <button class="ghost" id="flip">카메라 전환</button>
+    <label class="btn ghost">사진으로 인식<input type="file" id="file" accept="image/*"></label>
+    <label class="opt"><input type="checkbox" id="liveToggle" checked> 실시간 표시</label>
   </div>
 
-  <h2>인식된 글자 <span><button class="ghost" id="copyAll" style="min-height:36px">전체 복사</button> <button class="ghost" id="clear" style="min-height:36px">비우기</button></span></h2>
+  <h2>인식된 글자 <span><button class="ghost" id="copyAll">전체 복사</button> <button class="ghost" id="clear">비우기</button></span></h2>
   <ul id="stack"></ul>
-  <p class="empty" id="empty">버튼을 누르면 여기에 글자가 쌓입니다</p>
+  <p class="empty" id="empty">버튼을 누르면 여기에 글자가 쌓입니다 (글자를 눌러 고칠 수 있어요)</p>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const video = document.getElementById('video');
-const overlay = document.getElementById('overlay');
-const octx = overlay.getContext('2d');
-const live = document.getElementById('live');
-const statusEl = document.getElementById('status');
-const addBtn = document.getElementById('add');
-const stack = document.getElementById('stack');
-const empty = document.getElementById('empty');
-const langSel = document.getElementById('lang');
+const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+const MODELS = { det: 'models/det.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 
-const work = document.createElement('canvas');
+const $ = id => document.getElementById(id);
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+const live = $('live'), statusEl = $('status'), bar = $('bar'), addBtn = $('add');
+const stack = $('stack'), empty = $('empty');
+
+const frame = document.createElement('canvas');            // 카메라 프레임 복사본
+const fctx = frame.getContext('2d', { willReadFrequently: true });
+const work = document.createElement('canvas');             // 모델 입력 만들기용
 const wctx = work.getContext('2d', { willReadFrequently: true });
 
-let worker = null, stream = null, facing = 'environment';
-let lastText = '', lastWords = [], busy = false, running = false;
-
+let det, rec, dict = [];
+let stream = null, facing = 'environment';
+let liveBoxes = [], liveScale = 1, liveOn = true, ready = false;
 const setStatus = s => statusEl.textContent = s;
 
+// ---------- 같은 세션을 동시에 돌리지 않도록 순서대로 실행 ----------
+let chain = Promise.resolve();
+const exclusive = fn => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
+
+// ---------- 모델 로딩 (진행률 표시) ----------
+async function fetchWithProgress(url, onBytes) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(url + ' ' + res.status);
+  const total = +res.headers.get('content-length') || 0;
+  const reader = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length; onBytes(got, total);
+  }
+  const out = new Uint8Array(got); let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+async function loadModels() {
+  ort.env.wasm.wasmPaths = ORT_DIST;
+  ort.env.wasm.numThreads = 1;   // GitHub Pages는 멀티스레드(cross-origin isolation) 불가
+  const sizes = { det: 4.7e6, rec: 13.4e6 }, done = { det: 0, rec: 0 };
+  const show = () => {
+    const p = (done.det + done.rec) / (sizes.det + sizes.rec);
+    bar.style.width = Math.min(100, p * 100) + '%';
+    setStatus(`인식 모델 내려받는 중… ${((done.det + done.rec) / 1e6).toFixed(1)}MB / 18MB`);
+  };
+  const [detBuf, recBuf, dictTxt] = await Promise.all([
+    fetchWithProgress(MODELS.det, g => { done.det = g; show(); }),
+    fetchWithProgress(MODELS.rec, g => { done.rec = g; show(); }),
+    fetch(MODELS.dict).then(r => r.text())
+  ]);
+  dict = dictTxt.split('\n'); if (dict[dict.length - 1] === '') dict.pop();
+  setStatus('모델 준비 중…');
+  const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+  det = await ort.InferenceSession.create(detBuf, opt);
+  rec = await ort.InferenceSession.create(recBuf, opt);
+  bar.style.width = '0';
+}
+
+// ---------- 1단계: 글자 영역 찾기 (DB 검출) ----------
+async function detect(src, maxSide) {
+  const W = src.width, H = src.height, r = Math.min(1, maxSide / Math.max(W, H));
+  const w = Math.max(32, Math.round(W * r / 32) * 32), h = Math.max(32, Math.round(H * r / 32) * 32);
+  work.width = w; work.height = h; wctx.drawImage(src, 0, 0, w, h);
+  const px = wctx.getImageData(0, 0, w, h).data, n = w * h, t = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {   // BGR 순서, ImageNet 정규화
+    t[i]       = (px[i * 4 + 2] / 255 - 0.485) / 0.229;
+    t[n + i]   = (px[i * 4 + 1] / 255 - 0.456) / 0.224;
+    t[2*n + i] = (px[i * 4]     / 255 - 0.406) / 0.225;
+  }
+  const out = await det.run({ [det.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, h, w]) });
+  const prob = out[det.outputNames[0]].data;
+
+  // 연결된 영역 찾기
+  const seen = new Uint8Array(n), st = new Int32Array(n), boxes = [];
+  for (let s = 0; s < n; s++) {
+    if (seen[s] || prob[s] <= 0.3) continue;
+    let sp = 0, cnt = 0, sum = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    st[sp++] = s; seen[s] = 1;
+    while (sp) {
+      const k = st[--sp], y = (k / w) | 0, x = k - y * w;
+      cnt++; sum += prob[k];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0     && !seen[k-1] && prob[k-1] > 0.3) { seen[k-1] = 1; st[sp++] = k-1; }
+      if (x < w - 1 && !seen[k+1] && prob[k+1] > 0.3) { seen[k+1] = 1; st[sp++] = k+1; }
+      if (y > 0     && !seen[k-w] && prob[k-w] > 0.3) { seen[k-w] = 1; st[sp++] = k-w; }
+      if (y < h - 1 && !seen[k+w] && prob[k+w] > 0.3) { seen[k+w] = 1; st[sp++] = k+w; }
+    }
+    if (cnt < 10 || sum / cnt < 0.6) continue;
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (Math.min(bw, bh) < 3) continue;
+    const d = bw * bh * 1.5 / (2 * (bw + bh));  // unclip 1.5
+    const sx = W / w, sy = H / h;
+    boxes.push({
+      x0: Math.max(0, (x0 - d) * sx), y0: Math.max(0, (y0 - d) * sy),
+      x1: Math.min(W, (x1 + 1 + d) * sx), y1: Math.min(H, (y1 + 1 + d) * sy)
+    });
+  }
+  return boxes;
+}
+
+// ---------- 2단계: 영역마다 글자 읽기 (CTC) ----------
+async function recognize(src, b) {
+  const cw = b.x1 - b.x0, ch = b.y1 - b.y0;
+  if (ch > cw * 1.6) return null;   // 세로쓰기 영역은 건너뜀
+  const H = 48, w = Math.min(1600, Math.max(16, Math.round(H * cw / ch)));
+  work.width = w; work.height = H; wctx.drawImage(src, b.x0, b.y0, cw, ch, 0, 0, w, H);
+  const px = wctx.getImageData(0, 0, w, H).data, n = w * H, t = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    t[i]       = px[i * 4 + 2] / 127.5 - 1;
+    t[n + i]   = px[i * 4 + 1] / 127.5 - 1;
+    t[2*n + i] = px[i * 4]     / 127.5 - 1;
+  }
+  const out = (await rec.run({ [rec.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, H, w]) }))[rec.outputNames[0]];
+  const [, T, C] = out.dims, d = out.data;
+  let text = '', last = 0, ps = 0, pc = 0;
+  for (let i = 0; i < T; i++) {
+    let mi = 0, mv = -Infinity;
+    for (let c = 0, o = i * C; c < C; c++) if (d[o + c] > mv) { mv = d[o + c]; mi = c; }
+    if (mi !== 0 && mi !== last) { text += mi < dict.length ? dict[mi] : ' '; ps += mv; pc++; }
+    last = mi;
+  }
+  text = text.trim();
+  return text ? { ...b, text, conf: ps / pc } : null;
+}
+
+// 위→아래, 왼→오 순서로 줄 묶기
+function toLines(items) {
+  const s = [...items].sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1)), lines = [];
+  for (const it of s) {
+    const cy = (it.y0 + it.y1) / 2, hh = it.y1 - it.y0;
+    const L = lines.find(l => Math.abs(l.cy - cy) < Math.min(l.h, hh) * 0.5);
+    if (L) L.items.push(it); else lines.push({ cy, h: hh, items: [it] });
+  }
+  return lines.map(l => l.items.sort((a, b) => a.x0 - b.x0).map(i => i.text).join(' ')).join('\n');
+}
+
+async function ocr(src, maxSide, maxBoxes, minConf) {
+  const boxes = (await detect(src, maxSide))
+    .sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))
+    .slice(0, maxBoxes);
+  const res = [];
+  for (const b of boxes) { const r = await recognize(src, b); if (r && r.conf >= minConf) res.push(r); }
+  return res;
+}
+
+// ---------- 카메라 ----------
 async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false
-    });
-    video.srcObject = stream;
-    await video.play();
-  } catch (e) {
-    setStatus('카메라 권한이 필요해요 (https 또는 localhost에서 열기)');
-    throw e;
-  }
-}
-
-async function initWorker() {
-  setStatus('글자 인식 엔진 로딩 중…');
-  if (worker) await worker.terminate();
-  worker = await Tesseract.createWorker(langSel.value.split('+'), 1, {
-    logger: m => { if (m.status && m.progress < 1) setStatus(`${m.status} ${Math.round(m.progress * 100)}%`); }
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false
   });
-  setStatus('인식 중');
+  video.srcObject = stream; await video.play();
 }
 
-// 화면에 보이는 영역(object-fit: cover)과 영상 좌표를 맞추기
-function coverMap() {
+function grab(maxSide) {
   const vw = video.videoWidth, vh = video.videoHeight;
-  const cw = overlay.clientWidth, ch = overlay.clientHeight;
-  const s = Math.max(cw / vw, ch / vh);
-  return { s, ox: (cw - vw * s) / 2, oy: (ch - vh * s) / 2 };
+  const s = Math.min(1, maxSide / Math.max(vw, vh));
+  frame.width = Math.round(vw * s); frame.height = Math.round(vh * s);
+  fctx.drawImage(video, 0, 0, frame.width, frame.height);
+  return s;
+}
+
+// ---------- 실시간 미리보기 ----------
+async function liveLoop() {
+  if (liveOn && ready && video.videoWidth) {
+    try {
+      await exclusive(async () => {
+        const t0 = performance.now();
+        const s = grab(1280);
+        const res = await ocr(frame, 640, 20, 0.6);
+        liveBoxes = res; liveScale = s;
+        live.textContent = res.length ? toLines(res) : '글자를 찾는 중…';
+        setStatus(`● 실시간 ${res.length}줄 · ${Math.round(performance.now() - t0)}ms`);
+      });
+    } catch (e) { console.error(e); }
+  } else if (!liveOn) { liveBoxes = []; }
+  setTimeout(liveLoop, 150);
 }
 
 function drawBoxes() {
-  const dpr = window.devicePixelRatio || 1;
-  const cw = overlay.clientWidth, ch = overlay.clientHeight;
-  if (overlay.width !== cw * dpr) { overlay.width = cw * dpr; overlay.height = ch * dpr; }
-  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  octx.clearRect(0, 0, cw, ch);
-  if (!video.videoWidth) return;
-  const { s, ox, oy } = coverMap();
-  const k = s / scale;
-  octx.lineWidth = 2;
-  octx.font = '600 13px system-ui, sans-serif';
-  for (const w of lastWords) {
-    const x = w.bbox.x0 * k + ox, y = w.bbox.y0 * k + oy;
-    const bw = (w.bbox.x1 - w.bbox.x0) * k, bh = (w.bbox.y1 - w.bbox.y0) * k;
-    octx.strokeStyle = '#2ee6a6';
-    octx.fillStyle = 'rgba(46,230,166,.15)';
-    octx.fillRect(x, y, bw, bh);
-    octx.strokeRect(x, y, bw, bh);
-    const label = w.text;
-    const tw = octx.measureText(label).width + 8;
-    octx.fillStyle = '#2ee6a6';
-    octx.fillRect(x, y - 18, tw, 18);
-    octx.fillStyle = '#04241a';
-    octx.fillText(label, x + 4, y - 5);
+  const dpr = devicePixelRatio || 1, cw = overlay.clientWidth, ch = overlay.clientHeight;
+  if (overlay.width !== Math.round(cw * dpr)) { overlay.width = Math.round(cw * dpr); overlay.height = Math.round(ch * dpr); }
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0); octx.clearRect(0, 0, cw, ch);
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (vw && liveBoxes.length) {
+    const s = Math.max(cw / vw, ch / vh), ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2, k = s / liveScale;
+    octx.lineWidth = 2; octx.font = '600 13px system-ui, sans-serif';
+    for (const b of liveBoxes) {
+      const x = b.x0 * k + ox, y = b.y0 * k + oy, bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
+      octx.fillStyle = 'rgba(46,230,166,.14)'; octx.fillRect(x, y, bw, bh);
+      octx.strokeStyle = '#2ee6a6'; octx.strokeRect(x, y, bw, bh);
+      const lx = Math.max(2, x), tw = Math.min(octx.measureText(b.text).width + 8, cw - lx - 2);
+      const ly = y > 20 ? y - 18 : y + bh;
+      octx.fillStyle = '#2ee6a6'; octx.fillRect(lx, ly, tw, 18);
+      octx.fillStyle = '#04241a'; octx.fillText(b.text, lx + 4, ly + 13, tw - 8);
+    }
   }
+  requestAnimationFrame(drawBoxes);
 }
 
-let scale = 1;
-async function loop() {
-  if (!running) return;
-  if (!busy && worker && video.videoWidth) {
-    busy = true;
-    // 인식 속도를 위해 최대 960px로 축소
-    scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
-    work.width = Math.round(video.videoWidth * scale);
-    work.height = Math.round(video.videoHeight * scale);
-    wctx.drawImage(video, 0, 0, work.width, work.height);
-    try {
-      const { data } = await worker.recognize(work);
-      lastWords = (data.words || []).filter(w => w.confidence > 55 && w.text.trim());
-      lastText = lastWords.length ? data.text.trim() : '';
-      live.textContent = lastText || '글자를 찾는 중…';
-      addBtn.disabled = !lastText;
-      setStatus(lastWords.length ? `● ${lastWords.length}개 단어 인식` : '● 인식 중');
-    } catch (e) { console.error(e); }
-    busy = false;
-  }
-  setTimeout(loop, 300);
+// ---------- 정밀 인식 → 스택에 추가 ----------
+async function preciseAdd(src) {
+  addBtn.disabled = true; const old = addBtn.textContent; addBtn.textContent = '정밀 인식 중…';
+  try {
+    const res = await exclusive(() => ocr(src, 1280, 80, 0.5));
+    const text = toLines(res);
+    const th = document.createElement('canvas'), s = 128 / Math.min(src.width, src.height);
+    th.width = Math.round(src.width * s); th.height = Math.round(src.height * s);
+    th.getContext('2d').drawImage(src, 0, 0, th.width, th.height);
+    addItem(text || '(글자를 찾지 못했어요)', th.toDataURL('image/jpeg', 0.7));
+  } catch (e) { console.error(e); setStatus('인식 오류: ' + e.message); }
+  addBtn.textContent = old; addBtn.disabled = !ready;
 }
 
-function render() { drawBoxes(); requestAnimationFrame(render); }
-
-function addItem(text) {
+function addItem(text, thumb) {
   const li = document.createElement('li');
-  const t = document.createElement('div'); t.className = 't'; t.textContent = text;
+  const img = document.createElement('img'); img.src = thumb; img.alt = '';
+  const body = document.createElement('div');
+  const t = document.createElement('div'); t.className = 't'; t.contentEditable = 'true'; t.textContent = text;
   const m = document.createElement('div'); m.className = 'm';
-  const time = document.createElement('span');
-  time.textContent = new Date().toLocaleTimeString('ko-KR');
+  const time = document.createElement('span'); time.textContent = new Date().toLocaleTimeString('ko-KR');
   const btns = document.createElement('span');
   const copy = document.createElement('button'); copy.textContent = '복사';
-  copy.onclick = () => navigator.clipboard?.writeText(text).then(() => copy.textContent = '복사됨', () => {});
+  copy.onclick = () => navigator.clipboard?.writeText(t.textContent).then(() => copy.textContent = '복사됨', () => {});
   const del = document.createElement('button'); del.textContent = '삭제';
   del.onclick = () => { li.remove(); updateEmpty(); };
-  btns.append(copy, ' ', del);
-  m.append(time, btns);
-  li.append(t, m);
-  stack.prepend(li);  // 최신 것이 위로 쌓임
-  updateEmpty();
+  btns.append(copy, ' ', del); m.append(time, btns); body.append(t, m); li.append(img, body);
+  stack.prepend(li); updateEmpty();
 }
 const updateEmpty = () => empty.style.display = stack.children.length ? 'none' : 'block';
 
-addBtn.onclick = () => { if (lastText) addItem(lastText); };
-document.getElementById('clear').onclick = () => { stack.innerHTML = ''; updateEmpty(); };
-document.getElementById('copyAll').onclick = () => {
+addBtn.onclick = () => {
+  if (!video.videoWidth) return;
+  grab(1920);
+  const snap = document.createElement('canvas'); snap.width = frame.width; snap.height = frame.height;
+  snap.getContext('2d').drawImage(frame, 0, 0);
+  preciseAdd(snap);
+};
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f || !ready) return;
+  const bmp = await createImageBitmap(f);
+  const s = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  e.target.value = '';
+  preciseAdd(c);
+};
+$('clear').onclick = () => { stack.innerHTML = ''; updateEmpty(); };
+$('copyAll').onclick = () => {
   const all = [...stack.querySelectorAll('.t')].map(e => e.textContent).join('\n\n');
   navigator.clipboard?.writeText(all).catch(() => {});
 };
-document.getElementById('flip').onclick = async () => {
-  facing = facing === 'environment' ? 'user' : 'environment';
-  await startCamera();
-};
-langSel.onchange = async () => { running = false; await initWorker(); running = true; loop(); };
+$('flip').onclick = async () => { facing = facing === 'environment' ? 'user' : 'environment'; try { await startCamera(); } catch (e) {} };
+$('liveToggle').onchange = e => { liveOn = e.target.checked; if (!liveOn) live.textContent = '실시간 표시 꺼짐'; };
 
 (async () => {
-  try {
-    await startCamera();
-    await initWorker();
-    running = true;
-    loop();
-    render();
-  } catch (e) { console.error(e); }
+  let camOk = true;
+  try { await startCamera(); } catch (e) { camOk = false; console.error(e); }
+  try { await loadModels(); } catch (e) { setStatus('모델을 불러오지 못했어요: ' + e.message); return; }
+  ready = true;
+  if (!camOk) { setStatus('카메라 권한이 없어요 · "사진으로 인식"은 쓸 수 있어요'); return; }
+  addBtn.disabled = false;
+  setStatus('인식 시작');
+  liveLoop(); drawBoxes();
 })();
 }
 </script>
