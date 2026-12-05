@@ -11,7 +11,14 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-app
 main{max-width:720px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 h1{font-size:20px;margin:4px 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 h1 small{font-size:12px;color:var(--sub);font-weight:400}
-#ver{color:var(--acc);font-weight:600}
+#ver{position:absolute;top:8px;right:10px;font-size:11px;color:rgba(255,255,255,.55)}
+.tools .ic{flex:none;width:52px;padding:0;font-size:20px}
+#stack li .t{flex:1}
+#stack li .m{margin-top:0!important}
+.stackbar{display:flex;justify-content:flex-end;gap:8px;margin:12px 0 8px}
+.stackbar[hidden]{display:none}
+.stackbar button{min-height:36px;font-size:14px}
+.badge[hidden]{display:none}
 .upd{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--warn);color:#2a1a00;font-weight:700;border-radius:12px;padding:8px 8px 8px 14px;margin:0 0 12px}
 .upd[hidden]{display:none}
 .upd button{min-height:40px;background:#2a1a00;color:#fff}
@@ -32,8 +39,8 @@ label.btn input{display:none}
 h2{font-size:16px;margin:20px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 h2 button{min-height:36px;font-size:14px}
 #stack{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-#stack li{background:var(--card);border-radius:12px;padding:12px 14px;border-left:4px solid var(--acc);animation:drop .25s ease-out}
-#pick{background:var(--card);border-radius:14px;padding:12px;margin:12px 0}
+#stack li{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:8px 8px 8px 14px;border-left:4px solid var(--acc);animation:drop .25s ease-out}
+#pick{margin:12px 0}
 #pick[hidden]{display:none}
 #pick h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between}
 #pick h3 span{color:var(--acc)}
@@ -65,7 +72,7 @@ h2 button{min-height:36px;font-size:14px}
 /* 가로 모드: 왼쪽 카메라 고정, 오른쪽 결과 */
 @media (orientation:landscape) and (min-width:560px){
   main{max-width:none;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);column-gap:16px;padding-top:max(10px,env(safe-area-inset-top))}
-  main>h1,main>.upd{grid-column:1/-1}
+  main>.upd{grid-column:1/-1}
   h1{margin:0 0 8px;font-size:18px}
   .left{position:sticky;top:max(10px,env(safe-area-inset-top));align-self:start}
   .cam{height:min(calc(100dvh - 130px),300px);min-height:160px}
@@ -85,7 +92,6 @@ h2 button{min-height:36px;font-size:14px}
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식 <small id="ver">v11 · 12/05 13:10 업데이트</small></h1>
   <div class="upd" id="upd" hidden>새 버전이 있어요 <button id="reload">새로고침</button></div>
 
   <div class="left">
@@ -94,35 +100,31 @@ h2 button{min-height:36px;font-size:14px}
     <canvas id="overlay"></canvas>
     <div class="bar" id="bar"></div>
     <div class="badge" id="status">준비 중…</div>
-    <div class="live" id="live"></div>
+    <small id="ver">v12</small>
+    <div class="live" id="live" hidden></div>
   </div>
 
-  <div class="row">
-    <button class="big" id="add" disabled>⬇ 인식</button>
+  <div class="row tools">
+    <button class="big" id="add" disabled>인식</button>
+    <label class="btn ghost ic" title="사진 찍기">📸<input type="file" id="shoot" accept="image/*" capture="environment"></label>
+    <label class="btn ghost ic" title="앨범">🖼<input type="file" id="file" accept="image/*"></label>
+    <button class="ghost ic" id="flip" title="카메라 전환">🔄</button>
+    <input type="checkbox" id="liveToggle" checked hidden>
   </div>
   </div>
   <div class="right">
-  <p class="tip">버튼을 누르면 고해상도로 읽은 글자가 나와요. 결과 상자에서 원하는 부분만 골라 쌓으세요. (카메라 화면의 초록 상자를 눌러도 그 줄이 바로 쌓여요)</p>
-
   <section id="pick" hidden>
-    <h3>인식 결과 <span id="pickCount">선택 없음</span></h3>
     <textarea id="pickText" readonly spellcheck="false"></textarea>
-    <p class="tip">문장을 누르면 그 문장이 선택돼요. 손가락으로 끌어서 원하는 만큼 늘리거나 줄일 수 있어요.</p>
     <div class="row">
-      <button class="ghost" id="pickClear">상자 비우기</button>
-      <button class="big" id="pickAdd" disabled>선택한 부분 쌓기</button>
+      <button class="ghost" id="pickClear">비우기</button>
+      <button class="big" id="pickAdd" disabled>쌓기</button>
     </div>
+    <span id="pickCount" hidden></span>
   </section>
-  <div class="row">
-    <label class="btn ghost">📸 사진 찍어 인식<input type="file" id="shoot" accept="image/*" capture="environment"></label>
-    <label class="btn ghost">🖼 앨범에서<input type="file" id="file" accept="image/*"></label>
-    <button class="ghost" id="flip">카메라 전환</button>
-    <label class="opt"><input type="checkbox" id="liveToggle" checked> 실시간 표시</label>
-  </div>
 
-  <h2>최종 결과 <span><button class="ghost" id="copyAll">전체 복사</button> <button class="ghost" id="clear">비우기</button></span></h2>
+  <div class="stackbar" id="stackbar" hidden><button class="ghost" id="copyAll">전체 복사</button><button class="ghost" id="clear">비우기</button></div>
   <ul id="stack"></ul>
-  <p class="empty" id="empty">고른 글자가 여기에 위로 쌓여요. 주황색은 확신이 낮은 글자예요 (눌러서 고칠 수 있어요)</p>
+  <p id="empty" hidden></p>
   </div>
 </main>
 <div class="toast" id="toast"></div>
@@ -130,7 +132,7 @@ h2 button{min-height:36px;font-size:14px}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v11';
+const VERSION = 'v12';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
@@ -153,7 +155,7 @@ const rctx = rc.getContext('2d', { willReadFrequently: true });
 let det, rec, dict = [];
 let stream = null, facing = 'environment';
 let liveItems = [], liveScale = 1, liveOn = true, ready = false;
-const setStatus = s => statusEl.textContent = s;
+const setStatus = s => { statusEl.textContent = s; statusEl.hidden = false; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- 같은 세션을 동시에 돌리지 않도록 순서대로 실행 ----------
@@ -442,7 +444,6 @@ async function liveLoop() {
         const res = await ocr(frame, LIVE);
         liveItems = res; liveScale = s;
         live.textContent = res.length ? toLines(res).map(l => l.text).join('\n') : '글자를 찾는 중…';
-        setStatus(`● 실시간 ${res.length}줄 · ${Math.round(performance.now() - t0)}ms`);
       });
     } catch (e) { console.error(e); }
   } else if (!liveOn) { liveItems = []; }
@@ -555,7 +556,7 @@ function addItem(text, conf, from) {
   if (conf < LOW_CONF) { const m = document.createElement('mark'); m.textContent = text; t.append(m); } else t.textContent = text;
   const m = document.createElement('div'); m.className = 'm';
   const info = document.createElement('span');
-  info.textContent = `${new Date().toLocaleTimeString('ko-KR')} · ${from} · 신뢰도 ${Math.round(conf * 100)}%`;
+  info.textContent = '';
   const btns = document.createElement('span');
   const copy = document.createElement('button'); copy.textContent = '복사';
   copy.onclick = () => navigator.clipboard?.writeText(t.innerText).then(() => copy.textContent = '복사됨', () => {});
@@ -564,7 +565,7 @@ function addItem(text, conf, from) {
   btns.append(copy, ' ', del); m.append(info, btns); li.append(t, m);
   stack.prepend(li); updateEmpty();
 }
-const updateEmpty = () => empty.style.display = stack.children.length ? 'none' : 'block';
+const updateEmpty = () => { $('stackbar').hidden = !stack.children.length; };
 
 async function imageFromFile(f) {
   const url = URL.createObjectURL(f);
@@ -608,7 +609,7 @@ checkUpdate(); setInterval(checkUpdate, 60000);
   ready = true;
   if (!camOk) { setStatus('카메라 권한이 없어요 · "사진 찍어 인식"은 쓸 수 있어요'); return; }
   addBtn.disabled = false;
-  setStatus(`인식 시작 · 카메라 ${video.videoWidth}×${video.videoHeight}`);
+  statusEl.hidden = true;
   liveLoop(); drawBoxes();
 })();
 }
