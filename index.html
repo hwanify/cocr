@@ -15,9 +15,9 @@ h1 small{font-size:12px;color:var(--sub);font-weight:400}
 .upd{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--warn);color:#2a1a00;font-weight:700;border-radius:12px;padding:8px 8px 8px 14px;margin:0 0 12px}
 .upd[hidden]{display:none}
 .upd button{min-height:40px;background:#2a1a00;color:#fff}
-.cam{position:relative;width:100%;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4}
+.cam{position:relative;width:100%;background:#000;border-radius:14px;overflow:hidden;height:min(34vh,300px);min-height:180px}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.live{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:15px;min-height:44px;white-space:pre-wrap;max-height:40%;overflow:auto}
+.live{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:13px;line-height:1.4;white-space:pre-wrap;max-height:32%;overflow:auto}
 .badge{position:absolute;top:10px;left:10px;width:max-content;max-width:calc(100% - 20px);background:rgba(0,0,0,.65);padding:4px 10px;border-radius:99px;font-size:13px}
 .bar{position:absolute;left:0;top:0;height:3px;background:var(--acc);width:0;transition:width .2s}
 .row{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
@@ -64,11 +64,11 @@ h2 button{min-height:36px;font-size:14px}
 .cam{cursor:pointer}
 /* 가로 모드: 왼쪽 카메라 고정, 오른쪽 결과 */
 @media (orientation:landscape) and (min-width:560px){
-  main{max-width:none;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);column-gap:16px;padding-top:max(10px,env(safe-area-inset-top))}
+  main{max-width:none;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);column-gap:16px;padding-top:max(10px,env(safe-area-inset-top))}
   main>h1,main>.upd{grid-column:1/-1}
   h1{margin:0 0 8px;font-size:18px}
   .left{position:sticky;top:max(10px,env(safe-area-inset-top));align-self:start}
-  .cam{aspect-ratio:auto;height:calc(100dvh - 130px);min-height:200px}
+  .cam{height:min(calc(100dvh - 130px),300px);min-height:160px}
   .left .row{margin:8px 0 0}
   .right>.tip:first-child{margin-top:0}
   .live{max-height:30%}
@@ -85,7 +85,7 @@ h2 button{min-height:36px;font-size:14px}
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식 <small id="ver">v10 · 12/05 13:06 업데이트</small></h1>
+  <h1>📷 카메라 글자 인식 <small id="ver">v11 · 12/05 13:10 업데이트</small></h1>
   <div class="upd" id="upd" hidden>새 버전이 있어요 <button id="reload">새로고침</button></div>
 
   <div class="left">
@@ -130,7 +130,7 @@ h2 button{min-height:36px;font-size:14px}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v10';
+const VERSION = 'v11';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
