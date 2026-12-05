@@ -85,7 +85,7 @@ h2 button{min-height:36px;font-size:14px}
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식 <small id="ver">v9 · 12/05 13:10 업데이트</small></h1>
+  <h1>📷 카메라 글자 인식 <small id="ver">v10 · 12/05 13:06 업데이트</small></h1>
   <div class="upd" id="upd" hidden>새 버전이 있어요 <button id="reload">새로고침</button></div>
 
   <div class="left">
@@ -98,7 +98,7 @@ h2 button{min-height:36px;font-size:14px}
   </div>
 
   <div class="row">
-    <button class="big" id="add" disabled>⬇ 정밀 인식</button>
+    <button class="big" id="add" disabled>⬇ 인식</button>
   </div>
   </div>
   <div class="right">
@@ -130,7 +130,7 @@ h2 button{min-height:36px;font-size:14px}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v9';
+const VERSION = 'v10';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
@@ -480,8 +480,8 @@ async function precise(getSource) {
     const r = await exclusive(async () => {
       addBtn.textContent = '선명한 장면 고르는 중…';
       const s = await getSource();
-      addBtn.textContent = '정밀 인식 중…';
-      const res = await ocr(s, PRECISE, (i, n) => addBtn.textContent = `정밀 인식 중… ${i}/${n}`);
+      addBtn.textContent = '인식 중…';
+      const res = await ocr(s, PRECISE, (i, n) => addBtn.textContent = `인식 중… ${i}/${n}`);
       return { s, res };
     });
     openPick(r.s, readingOrder(r.res));
