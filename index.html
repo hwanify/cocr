@@ -2,13 +2,13 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>카메라 글자 인식</title>
 <style>
 :root{--bg:#0f1115;--card:#1a1d24;--ink:#eef0f4;--sub:#9aa1ad;--acc:#2ee6a6;--warn:#ffb84d}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
-main{max-width:720px;margin:0 auto;padding:16px}
+main{max-width:720px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 h1{font-size:20px;margin:4px 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 h1 small{font-size:12px;color:var(--sub);font-weight:400}
 #ver{color:var(--acc);font-weight:600}
@@ -62,6 +62,17 @@ h2 button{min-height:36px;font-size:14px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--acc);color:#04241a;font-weight:700;padding:10px 16px;border-radius:99px;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
 .cam{cursor:pointer}
+/* 가로 모드: 왼쪽 카메라 고정, 오른쪽 결과 */
+@media (orientation:landscape) and (min-width:560px){
+  main{max-width:none;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);column-gap:16px;padding-top:max(10px,env(safe-area-inset-top))}
+  main>h1,main>.upd{grid-column:1/-1}
+  h1{margin:0 0 8px;font-size:18px}
+  .left{position:sticky;top:max(10px,env(safe-area-inset-top));align-self:start}
+  .cam{aspect-ratio:auto;height:calc(100dvh - 130px);min-height:200px}
+  .left .row{margin:8px 0 0}
+  .right>.tip:first-child{margin-top:0}
+  .live{max-height:30%}
+}
 #stack li .t{white-space:pre-wrap;word-break:break-all;outline:none;border-radius:6px;padding:2px 4px;margin:-2px -4px}
 #stack li .t:focus{background:#262a33}
 #stack li .t mark{background:none;color:var(--warn);text-decoration:underline dotted}
@@ -74,9 +85,10 @@ h2 button{min-height:36px;font-size:14px}
 </head>
 <body>
 <main>
-  <h1>📷 카메라 글자 인식 <small id="ver">v8 · 12/03 21:10 업데이트</small></h1>
+  <h1>📷 카메라 글자 인식 <small id="ver">v9 · 12/05 13:10 업데이트</small></h1>
   <div class="upd" id="upd" hidden>새 버전이 있어요 <button id="reload">새로고침</button></div>
 
+  <div class="left">
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
@@ -88,6 +100,8 @@ h2 button{min-height:36px;font-size:14px}
   <div class="row">
     <button class="big" id="add" disabled>⬇ 정밀 인식</button>
   </div>
+  </div>
+  <div class="right">
   <p class="tip">버튼을 누르면 고해상도로 읽은 글자가 나와요. 결과 상자에서 원하는 부분만 골라 쌓으세요. (카메라 화면의 초록 상자를 눌러도 그 줄이 바로 쌓여요)</p>
 
   <section id="pick" hidden>
@@ -109,13 +123,14 @@ h2 button{min-height:36px;font-size:14px}
   <h2>최종 결과 <span><button class="ghost" id="copyAll">전체 복사</button> <button class="ghost" id="clear">비우기</button></span></h2>
   <ul id="stack"></ul>
   <p class="empty" id="empty">고른 글자가 여기에 위로 쌓여요. 주황색은 확신이 낮은 글자예요 (눌러서 고칠 수 있어요)</p>
+  </div>
 </main>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v8';
+const VERSION = 'v9';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
