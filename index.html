@@ -12,6 +12,10 @@ main{max-width:720px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-rig
 h1{font-size:20px;margin:4px 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 h1 small{font-size:12px;color:var(--sub);font-weight:400}
 #ver{position:absolute;top:8px;right:10px;font-size:11px;color:rgba(255,255,255,.55)}
+.cam[hidden]{display:none}
+.tools .ic.off{opacity:.45;position:relative}
+.tools .ic.off::after{content:"";position:absolute;left:12px;right:12px;top:50%;height:3px;background:var(--warn);transform:rotate(-40deg);border-radius:2px}
+.tools .ic:disabled{opacity:.35}
 .tools .ic{flex:none;width:52px;padding:0;font-size:20px}
 #stack li .t{flex:1}
 #stack li .m{margin-top:0!important}
@@ -102,7 +106,7 @@ main{padding-bottom:calc(36vw + 40px)}
     <canvas id="overlay"></canvas>
     <div class="bar" id="bar"></div>
     <div class="badge" id="status">준비 중…</div>
-    <small id="ver">v14</small>
+    <small id="ver">v15</small>
     <button class="pipbtn" id="pipSize" title="크게/작게">⤢</button>
     <div class="live" id="live" hidden></div>
   </div>
@@ -112,6 +116,7 @@ main{padding-bottom:calc(36vw + 40px)}
     <label class="btn ghost ic" title="사진 찍기">📸<input type="file" id="shoot" accept="image/*" capture="environment"></label>
     <label class="btn ghost ic" title="앨범">🖼<input type="file" id="file" accept="image/*"></label>
     <button class="ghost ic" id="flip" title="카메라 전환">🔄</button>
+    <button class="ghost ic" id="camBtn" title="카메라 끄기">📷</button>
     <input type="checkbox" id="liveToggle" checked hidden>
   </div>
   </div>
@@ -135,7 +140,7 @@ main{padding-bottom:calc(36vw + 40px)}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v14';
+const VERSION = 'v15';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
@@ -653,11 +658,32 @@ checkUpdate(); setInterval(checkUpdate, 60000);
   try { await startCamera(); } catch (e) { camOk = false; console.error(e); }
   try { await loadModels(); } catch (e) { setStatus('모델을 불러오지 못했어요: ' + e.message); return; }
   ready = true;
-  if (!camOk) { setStatus('카메라 권한이 없어요 · "사진 찍어 인식"은 쓸 수 있어요'); return; }
-  addBtn.disabled = false;
+  if (!camOk) { setStatus('카메라 권한이 없어요 · 📸 사진으로는 쓸 수 있어요'); showCam(false); return; }
   statusEl.hidden = true;
-  liveLoop(); drawBoxes();
+  showCam(true);
 })();
+
+// ---------- 카메라 켜기/끄기 ----------
+let camOn = true, loopsStarted = false;
+function showCam(on) {
+  camOn = on;
+  cam.hidden = !on;
+  $('camBtn').classList.toggle('off', !on);
+  $('camBtn').title = on ? '카메라 끄기' : '카메라 켜기';
+  $('flip').disabled = !on;
+  addBtn.disabled = !(ready && on);
+  if (on && ready && !loopsStarted) { loopsStarted = true; liveLoop(); drawBoxes(); }
+}
+$('camBtn').onclick = async () => {
+  if (camOn) {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; video.srcObject = null; liveItems = [];
+    showCam(false); toast('카메라 꺼짐');
+  } else {
+    try { await startCamera(); statusEl.hidden = true; showCam(true); toast('카메라 켜짐'); }
+    catch (e) { console.error(e); toast('카메라를 켤 수 없어요'); }
+  }
+};
 }
 </script>
 </body>
