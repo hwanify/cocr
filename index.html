@@ -41,6 +41,12 @@ h2 button{min-height:36px;font-size:14px}
 #stack{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 #stack li{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:8px 8px 8px 14px;border-left:4px solid var(--acc);animation:drop .25s ease-out}
 #pick{margin:12px 0}
+#blocks{display:flex;flex-direction:column;gap:10px}
+.blk{position:relative}
+.blk textarea{display:block;width:100%;font:inherit;font-size:17px;line-height:1.6;background:#22262e;color:var(--ink);border:2px solid transparent;border-radius:12px;padding:12px 40px 12px 12px;resize:vertical;outline:none;overflow:hidden}
+.blk.act textarea{border-color:rgba(46,230,166,.6)}
+.blk textarea::selection{background:var(--acc);color:#04241a}
+.blk .x{position:absolute;top:6px;right:6px;width:30px;height:30px;min-height:0;padding:0;border-radius:99px;background:#333844;color:var(--sub);font-size:14px}
 #pick[hidden]{display:none}
 #pick h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between}
 #pick h3 span{color:var(--acc)}
@@ -54,11 +60,8 @@ h2 button{min-height:36px;font-size:14px}
 .w{font:inherit;font-size:17px;min-height:40px;padding:0 12px;border-radius:10px;background:#262a33;color:var(--ink);border:2px solid transparent}
 .w.low{color:var(--warn)}
 .w.on{background:var(--acc);color:#04241a;border-color:var(--acc)}
-#pickText{width:100%;min-height:180px;max-height:50vh;font:inherit;font-size:17px;line-height:1.6;background:#22262e;color:var(--ink);border:0;border-radius:10px;padding:12px;resize:vertical;outline:none}
-#pickText::selection{background:var(--acc);color:#04241a}
 #dragBox{margin-top:10px;color:var(--sub);font-size:14px}
 #dragBox summary{cursor:pointer;padding:6px 0}
-#pickText{width:100%;font:inherit;font-size:17px;background:#22262e;color:var(--ink);border:0;border-radius:10px;padding:10px;margin-top:6px}
 #pickList{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 #pickList li{display:flex;align-items:center;gap:8px;background:#22262e;border-radius:10px;padding:4px 8px;border:2px solid transparent}
 #pickList li.on{border-color:var(--acc)}
@@ -99,7 +102,7 @@ main{padding-bottom:calc(36vw + 40px)}
     <canvas id="overlay"></canvas>
     <div class="bar" id="bar"></div>
     <div class="badge" id="status">준비 중…</div>
-    <small id="ver">v13</small>
+    <small id="ver">v14</small>
     <button class="pipbtn" id="pipSize" title="크게/작게">⤢</button>
     <div class="live" id="live" hidden></div>
   </div>
@@ -114,9 +117,9 @@ main{padding-bottom:calc(36vw + 40px)}
   </div>
   <div class="right">
   <section id="pick" hidden>
-    <textarea id="pickText" readonly spellcheck="false"></textarea>
+    <div id="blocks"></div>
     <div class="row">
-      <button class="ghost" id="pickClear">비우기</button>
+      <button class="ghost" id="pickClear">모두 지우기</button>
       <button class="big" id="pickAdd" disabled>쌓기</button>
     </div>
     <span id="pickCount" hidden></span>
@@ -132,7 +135,7 @@ main{padding-bottom:calc(36vw + 40px)}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v13';
+const VERSION = 'v14';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
@@ -491,50 +494,63 @@ async function precise(getSource) {
   addBtn.textContent = old; addBtn.disabled = !(ready && video.videoWidth);
 }
 
-const pickText = $('pickText');
-let sel = [0, 0];
+const blocks = $('blocks');
+let act = null, sel = [0, 0];                    // 선택이 있는 블록과 범위
 
-// 정밀 인식 결과를 하나의 상자에 이어 붙임
+const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 4 + 'px'; };
+
+// 인식할 때마다 새 블록을 맨 위에 추가
 function openPick(src, items) {
   const text = toLines(items).map(l => l.text).join('\n');
-  if (text) pickText.value = pickText.value ? pickText.value + '\n' + text : text;
-  else toast('글자를 찾지 못했어요');
-  $('pick').hidden = false; sel = [0, 0]; refreshPick();
-  pickText.scrollTop = pickText.scrollHeight;
+  if (!text) { toast('글자를 찾지 못했어요'); return; }
+  const blk = document.createElement('div'); blk.className = 'blk';
+  const ta = document.createElement('textarea'); ta.readOnly = true; ta.spellcheck = false; ta.value = text; ta.rows = 1;
+  const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = '이 블록 지우기';
+  x.onclick = () => { if (act === ta) { act = null; sel = [0, 0]; } blk.remove(); refreshPick(); $('pick').hidden = !blocks.children.length; };
+  blk.append(ta, x); blocks.prepend(blk);
+  for (const ev of ['select', 'keyup', 'mouseup', 'touchend']) ta.addEventListener(ev, () => readSel(ta));
+  ta.addEventListener('click', () => sentenceAt(ta));
+  $('pick').hidden = false; grow(ta); refreshPick();
   $('pick').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+addEventListener('resize', () => blocks.querySelectorAll('textarea').forEach(grow));
 
-function readSel() {
-  const a = pickText.selectionStart, b = pickText.selectionEnd;
-  if (document.activeElement === pickText || b > a) sel = [a, b];
+function setAct(ta) {
+  if (act && act !== ta) act.setSelectionRange(0, 0);
+  act = ta;
+  for (const b of blocks.children) b.classList.toggle('act', b.firstChild === ta);
+}
+function readSel(ta) {
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  if (b > a) { setAct(ta); sel = [a, b]; } else if (act === ta && document.activeElement === ta) sel = [a, a];
   refreshPick();
 }
 function refreshPick() {
-  const [a, b] = sel, t = pickText.value.slice(a, b).trim();
-  $('pickCount').textContent = t ? `${t.length}자 선택` : '선택 없음';
+  const t = act ? act.value.slice(sel[0], sel[1]).trim() : '';
   $('pickAdd').disabled = !t;
+  $('pickAdd').textContent = t ? `쌓기 · ${t.length}자` : '쌓기';
 }
-for (const ev of ['select', 'keyup', 'mouseup', 'touchend']) pickText.addEventListener(ev, readSel);
-document.addEventListener('selectionchange', () => { if (document.activeElement === pickText) readSel(); });
+document.addEventListener('selectionchange', () => { const e = document.activeElement; if (e && e.closest && e.closest('#blocks')) readSel(e); });
 
 // 한 번 누르면 그 문장(줄 또는 . ! ? 까지)을 선택
-pickText.addEventListener('click', () => {
-  const v = pickText.value, c = pickText.selectionStart;
-  if (pickText.selectionEnd !== c || !v) return;
+function sentenceAt(ta) {
+  const v = ta.value, c = ta.selectionStart;
+  if (ta.selectionEnd !== c || !v) return;
   const isEnd = (i) => v[i] === '\n' || (/[.!?。？！]/.test(v[i]) && (i + 1 >= v.length || /\s/.test(v[i + 1])));
   let a = c; while (a > 0 && !isEnd(a - 1)) a--;
   while (a < v.length && /\s/.test(v[a])) a++;
   let b = c; while (b < v.length && !isEnd(b)) b++;
   if (b < v.length && v[b] !== '\n') b++;
-  if (b > a) { pickText.setSelectionRange(a, b); sel = [a, b]; refreshPick(); }
-});
+  if (b > a) { ta.setSelectionRange(a, b); setAct(ta); sel = [a, b]; refreshPick(); }
+}
 
-$('pickClear').onclick = () => { pickText.value = ''; sel = [0, 0]; refreshPick(); };
+$('pickClear').onclick = () => { blocks.innerHTML = ''; act = null; sel = [0, 0]; refreshPick(); $('pick').hidden = true; };
 $('pickAdd').onclick = () => {
-  const t = pickText.value.slice(sel[0], sel[1]).trim(); if (!t) return;
+  if (!act) return;
+  const t = act.value.slice(sel[0], sel[1]).trim(); if (!t) return;
   addItem(t, 1, '선택');
   toast('쌓음: ' + t.replace(/\n/g, ' '));
-  pickText.setSelectionRange(sel[1], sel[1]); sel = [0, 0]; refreshPick();
+  act.setSelectionRange(sel[1], sel[1]); sel = [0, 0]; refreshPick();
 };
 
 // ---------- 카메라 PiP: 화면 비율 맞추기, 끌어서 옮기기, 크기 바꾸기 ----------
