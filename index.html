@@ -22,8 +22,8 @@ h1 small{font-size:12px;color:var(--sub);font-weight:400}
 .upd{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--warn);color:#2a1a00;font-weight:700;border-radius:12px;padding:8px 8px 8px 14px;margin:0 0 12px}
 .upd[hidden]{display:none}
 .upd button{min-height:40px;background:#2a1a00;color:#fff}
-.cam{position:relative;width:100%;background:#000;border-radius:14px;overflow:hidden;height:min(34vh,300px);min-height:180px}
-.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam{position:relative;background:#000;border-radius:14px;overflow:hidden}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .live{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:13px;line-height:1.4;white-space:pre-wrap;max-height:32%;overflow:auto}
 .badge{position:absolute;top:10px;left:10px;width:max-content;max-width:calc(100% - 20px);background:rgba(0,0,0,.65);padding:4px 10px;border-radius:99px;font-size:13px}
 .bar{position:absolute;left:0;top:0;height:3px;background:var(--acc);width:0;transition:width .2s}
@@ -69,16 +69,15 @@ h2 button{min-height:36px;font-size:14px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--acc);color:#04241a;font-weight:700;padding:10px 16px;border-radius:99px;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
 .cam{cursor:pointer}
-/* 가로 모드: 왼쪽 카메라 고정, 오른쪽 결과 */
-@media (orientation:landscape) and (min-width:560px){
-  main{max-width:none;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);column-gap:16px;padding-top:max(10px,env(safe-area-inset-top))}
-  main>.upd{grid-column:1/-1}
-  h1{margin:0 0 8px;font-size:18px}
-  .left{position:sticky;top:max(10px,env(safe-area-inset-top));align-self:start}
-  .cam{height:min(calc(100dvh - 130px),300px);min-height:160px}
-  .left .row{margin:8px 0 0}
-  .right>.tip:first-child{margin-top:0}
-  .live{max-height:30%}
+/* 카메라: 떠 있는 작은 창(PiP), 화면 전체가 보이게 */
+.cam{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(40vw,240px);height:auto;aspect-ratio:3/4;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.15);touch-action:none;transition:width .2s}
+.cam.big{width:min(92vw,560px)}
+.pipbtn{position:absolute;top:6px;left:6px;z-index:2;width:34px;height:34px;min-height:0;padding:0;border-radius:99px;background:rgba(0,0,0,.55);color:#fff;font-size:16px}
+main{padding-bottom:calc(36vw + 40px)}
+@media (orientation:landscape){
+  .cam{width:min(30vw,300px)}
+  .cam.big{width:min(60vw,640px)}
+  main{padding-bottom:16px;padding-right:calc(min(30vw,300px) + 28px)}
 }
 #stack li .t{white-space:pre-wrap;word-break:break-all;outline:none;border-radius:6px;padding:2px 4px;margin:-2px -4px}
 #stack li .t:focus{background:#262a33}
@@ -100,7 +99,8 @@ h2 button{min-height:36px;font-size:14px}
     <canvas id="overlay"></canvas>
     <div class="bar" id="bar"></div>
     <div class="badge" id="status">준비 중…</div>
-    <small id="ver">v12</small>
+    <small id="ver">v13</small>
+    <button class="pipbtn" id="pipSize" title="크게/작게">⤢</button>
     <div class="live" id="live" hidden></div>
   </div>
 
@@ -132,7 +132,7 @@ h2 button{min-height:36px;font-size:14px}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v12';
+const VERSION = 'v13';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
@@ -456,7 +456,7 @@ function drawBoxes() {
   octx.setTransform(dpr, 0, 0, dpr, 0, 0); octx.clearRect(0, 0, cw, ch);
   const vw = video.videoWidth, vh = video.videoHeight;
   if (vw && liveItems.length) {
-    const s = Math.max(cw / vw, ch / vh), ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2, k = s / liveScale;
+    const s = Math.min(cw / vw, ch / vh), ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2, k = s / liveScale;
     const P = p => [p[0] * k + ox, p[1] * k + oy];
     octx.lineWidth = 2; octx.font = '600 13px system-ui, sans-serif';
     for (const b of liveItems) {
@@ -464,6 +464,7 @@ function drawBoxes() {
       octx.beginPath(); q.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath();
       octx.fillStyle = 'rgba(46,230,166,.14)'; octx.fill();
       octx.strokeStyle = '#2ee6a6'; octx.stroke();
+      if (cw < 320) continue;                                // 작은 창에서는 상자만
       const lx = Math.max(2, Math.min(q[0][0], q[3][0])), top = Math.min(q[0][1], q[1][1]);
       const tw = Math.min(octx.measureText(b.text).width + 8, cw - lx - 2);
       const ly = top > 20 ? top - 18 : Math.max(q[2][1], q[3][1]);
@@ -536,11 +537,40 @@ $('pickAdd').onclick = () => {
   pickText.setSelectionRange(sel[1], sel[1]); sel = [0, 0]; refreshPick();
 };
 
+// ---------- 카메라 PiP: 화면 비율 맞추기, 끌어서 옮기기, 크기 바꾸기 ----------
+const cam = document.querySelector('.cam');
+const fitCam = () => { if (video.videoWidth) cam.style.aspectRatio = video.videoWidth + ' / ' + video.videoHeight; };
+video.addEventListener('loadedmetadata', fitCam); video.addEventListener('resize', fitCam);
+$('pipSize').addEventListener('click', e => { e.stopPropagation(); cam.classList.toggle('big'); keepInside(); });
+let drag = null, dragged = false;
+cam.addEventListener('pointerdown', e => {
+  if (e.target.closest('.pipbtn')) return;
+  const r = cam.getBoundingClientRect(); drag = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, moved: false };
+  cam.setPointerCapture(e.pointerId);
+});
+cam.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+  drag.moved = true;
+  cam.style.right = cam.style.bottom = 'auto';
+  cam.style.left = (drag.l + dx) + 'px'; cam.style.top = (drag.t + dy) + 'px';
+});
+cam.addEventListener('pointerup', () => { if (drag?.moved) { dragged = true; keepInside(); } drag = null; });
+cam.addEventListener('click', e => { if (dragged) { e.stopImmediatePropagation(); dragged = false; } }, true);
+function keepInside() {
+  if (cam.style.left === '' || cam.style.left === 'auto') return;
+  const r = cam.getBoundingClientRect();
+  cam.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, r.left)) + 'px';
+  cam.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, r.top)) + 'px';
+}
+addEventListener('resize', keepInside); cam.addEventListener('transitionend', keepInside);
+
 // ---------- 카메라 화면의 상자를 눌러 바로 쌓기 ----------
 $('overlay').parentElement.addEventListener('click', e => {
   if (!liveItems.length || !video.videoWidth) return;
   const r = overlay.getBoundingClientRect(), cw = r.width, ch = r.height, vw = video.videoWidth, vh = video.videoHeight;
-  const s = Math.max(cw / vw, ch / vh), ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2, k = s / liveScale;
+  const s = Math.min(cw / vw, ch / vh), ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2, k = s / liveScale;
   const x = (e.clientX - r.left - ox) / k, y = (e.clientY - r.top - oy) / k;
   const hits = liveItems.filter(b => hit(b, x, y, 10 / k));
   if (!hits.length) return;
