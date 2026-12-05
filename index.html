@@ -45,6 +45,7 @@ h2 button{min-height:36px;font-size:14px}
 #stack{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 #stack li{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:8px 8px 8px 14px;border-left:4px solid var(--acc);animation:drop .25s ease-out}
 #pick{margin:12px 0}
+.pickbar{position:sticky;top:0;z-index:4;margin:0 0 10px;padding:8px 0;background:var(--bg)}
 #blocks{display:flex;flex-direction:column;gap:10px}
 .blk{position:relative}
 .blk textarea{display:block;width:100%;font:inherit;font-size:17px;line-height:1.6;background:#22262e;color:var(--ink);border:2px solid transparent;border-radius:12px;padding:12px 40px 12px 12px;resize:vertical;outline:none;overflow:hidden}
@@ -106,7 +107,7 @@ main{padding-bottom:calc(36vw + 40px)}
     <canvas id="overlay"></canvas>
     <div class="bar" id="bar"></div>
     <div class="badge" id="status">준비 중…</div>
-    <small id="ver">v15</small>
+    <small id="ver">v16</small>
     <button class="pipbtn" id="pipSize" title="크게/작게">⤢</button>
     <div class="live" id="live" hidden></div>
   </div>
@@ -122,11 +123,11 @@ main{padding-bottom:calc(36vw + 40px)}
   </div>
   <div class="right">
   <section id="pick" hidden>
-    <div id="blocks"></div>
-    <div class="row">
-      <button class="ghost" id="pickClear">모두 지우기</button>
+    <div class="row pickbar">
       <button class="big" id="pickAdd" disabled>쌓기</button>
+      <button class="ghost" id="pickClear">모두 지우기</button>
     </div>
+    <div id="blocks"></div>
     <span id="pickCount" hidden></span>
   </section>
 
@@ -140,7 +141,7 @@ main{padding-bottom:calc(36vw + 40px)}
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
 <script>
 {
-const VERSION = 'v15';
+const VERSION = 'v16';
 const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = { det: 'models/det_v6_tiny.onnx', rec: 'models/rec_korean.onnx', dict: 'models/dict_korean.txt' };
 const DET = { thresh: 0.2, boxThresh: 0.4, unclip: 1.4 };            // PP-OCRv6 tiny 기본값
